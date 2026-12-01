@@ -21,7 +21,6 @@ Nothing is committed and no PRs are created, Renovate is used only for dependenc
 | `dotnet`         | `*.csproj`, `*.fsproj`, `*.vbproj`, `Directory.Packages.props`, `Directory.Build.props`, `dotnet-tools.json` | `nuget`                                                             |
 | `php`            | `composer.json`                                                                                       | `composer`                                                                |
 | `go`             | `go.mod`                                                                                              | `gomod`                                                                   |
-| `github-actions` | `.github/workflows/*.yaml`, `action.yaml`                                                             | `github-actions`                                                          |
 
 Directories with dependencies and build output (`node_modules`, `vendor`, `.venv`, `bin`, `obj`, `dist`, etc.) are skipped during detection.
 
@@ -30,7 +29,7 @@ Directories with dependencies and build output (`node_modules`, `vendor`, `.venv
 ```markdown
 ## Dependency updates
 
-Checked stacks: `github-actions`, `python`
+Checked stacks: `python`
 
 Libraries with updates: **19**
 
@@ -38,7 +37,6 @@ Libraries with updates: **19**
 
 | Stack          | Libraries | Up to date | Major | Minor | Patch | Other | Skipped |
 | -------------- | --------- | ---------- | ----- | ----- | ----- | ----- | ------- |
-| github-actions | 3         | 2          |       |       |       | 1     |         |
 | python         | 47        | 26         | 4     | 10    | 5     |       | 2       |
 
 ### python — `pyproject.toml`
@@ -53,7 +51,7 @@ Libraries with updates: **19**
 
 - Transitive dependencies from lock files are not shown, they are updated by Renovate lock file maintenance
 - Dependencies with versions that can't be checked (variables like `${{ inputs.version }}`, local paths) are hidden
-- Branch references (`@main`) are shown as `Tracks main, not pinned to a version`
+- Branch or floating tag references (e.g. `main`, `latest`) are shown as `Tracks main, not pinned to a version`
 - `Files` column is added when stack has several dependency files
 
 ## Inputs

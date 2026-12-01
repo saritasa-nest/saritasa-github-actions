@@ -1,7 +1,7 @@
 ---
 name: dependency-updates-report
 description: |
-  Detect project stacks (python, node, dotnet, php, go, github-actions),
+  Detect project stacks (python, node, dotnet, php, go),
   look up available dependency updates using Renovate in dry-run mode and
   render a markdown maintenance report: summary per stack and
   `Library | In use | Available | Note` table per stack.
@@ -15,7 +15,8 @@ inputs:
   github-token:
     description: |
       Token used by Renovate for github.com lookups (github-tags,
-      github-releases, github-actions datasources) to avoid rate limits.
+      github-releases datasources, go modules hosted on GitHub) to avoid
+      rate limits.
     required: false
     default: ${{ github.token }}
   working-directory:
@@ -25,8 +26,7 @@ inputs:
   stacks:
     description: |
       `auto` to detect stacks or comma-separated list of stacks to check.
-      Supported: python, node (including frontend projects), dotnet, php, go,
-      github-actions.
+      Supported: python, node (including frontend projects), dotnet, php, go.
     required: false
     default: "auto"
   use-repo-config:

@@ -258,7 +258,7 @@ For more info on inputs, secrets and setup of this workflow, see the full docume
 
 ## Dependency updates report
 
-A reusable workflow that detects project stacks (python, node, dotnet, php, go, github-actions), looks up available dependency updates using Renovate in dry-run mode and adds a markdown report to the job summary:
+A reusable workflow that detects project stacks (python, node, dotnet, php, go), looks up available dependency updates using Renovate in dry-run mode and adds a markdown report to the job summary:
 
 ```yaml
 jobs:

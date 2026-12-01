@@ -50,12 +50,6 @@ export const STACKS = {
     managers: ["gomod"],
     match: (rel, name) => name === "go.mod",
   },
-  "github-actions": {
-    managers: ["github-actions"],
-    match: (rel, name) =>
-      /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(rel) ||
-      /^action\.ya?ml$/.test(name),
-  },
 };
 
 const IGNORED_DIRS = new Set([

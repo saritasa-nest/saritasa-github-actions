@@ -19,7 +19,7 @@ on:
         description: |
           `auto` to detect stacks or comma-separated list of stacks to check.
           Supported: python, node (including frontend projects), dotnet, php,
-          go, github-actions
+          go
         type: string
         required: false
         default: auto
