@@ -1,0 +1,290 @@
+// Render Renovate `--report-type=file` JSON into maintenance report:
+// summary table and `Library | In use | Available | Note` table per stack.
+//
+// Env:
+//   REPORT_PATH   - Renovate JSON report (may be missing if nothing to check)
+//   MARKDOWN_PATH - where to write rendered markdown
+//   STACKS        - comma-separated list of checked stacks
+//   TITLE         - report title
+//   GITHUB_OUTPUT - GitHub Actions outputs file
+import crypto from "node:crypto";
+import fs from "node:fs";
+import { STACKS } from "./detect_stack.mjs";
+
+const SEVERITY = { major: 0, minor: 1, patch: 2, other: 3, latest: 4, skipped: 5 };
+
+// Only skips configured by humans are shown, technical ones (lock file only
+// deps, versions with variables like `${{ inputs.version }}`, local paths,
+// etc.) are hidden as noise.
+// https://docs.renovatebot.com/configuration-options/#skipreason
+const SKIP_REASONS = {
+  ignored: "Ignored in Renovate config",
+  disabled: "Disabled in Renovate config",
+};
+
+const managerToStack = Object.fromEntries(
+  Object.entries(STACKS).flatMap(([stack, { managers }]) =>
+    managers.map((m) => [m, stack]),
+  ),
+);
+
+const escape = (value) => String(value).replaceAll("|", "\\|");
+const code = (value) => `\`${String(value).replaceAll("`", "")}\``;
+const clean = (value) => String(value).replace(/^[=~^v ]+/, "");
+const shortDigest = (digest) => digest?.replace(/^sha256:/, "").slice(0, 7);
+// Reference to a branch or floating tag (`@main`, `:latest`) instead of
+// a version, so there is nothing to compare with
+const isFloatingRef = (dep) =>
+  !dep.updates?.length &&
+  !dep.currentDigest &&
+  Boolean(dep.currentValue) &&
+  !/\d/.test(dep.currentValue);
+
+function libraryCell(dep) {
+  const name = escape(dep.depName ?? dep.packageName);
+  const url = dep.homepage ?? dep.sourceUrl;
+  return url ? `[${name}](${url})` : name;
+}
+
+function inUseCell(dep) {
+  const version =
+    dep.lockedVersion ?? dep.currentVersion ?? dep.currentValue ?? "";
+  const digest = shortDigest(dep.currentDigest);
+  const value = [version && clean(version), digest].filter(Boolean).join(" ");
+  return value ? code(value) : "-";
+}
+
+function availableCell(dep) {
+  if (dep.skipReason || isFloatingRef(dep)) return "-";
+  if (!dep.updates?.length) return inUseCell(dep);
+  return dep.updates
+    .map((u) => {
+      const version = u.newVersion ?? u.newValue;
+      const value =
+        u.updateType === "digest" ? shortDigest(u.newDigest) : clean(version);
+      return code(value);
+    })
+    .join("<br>");
+}
+
+function updateNote(dep, update) {
+  const version = clean(update.newVersion ?? update.newValue ?? "");
+  const unstable = update.newMajor === 0;
+  let note;
+  switch (update.updateType) {
+    case "major":
+      note = `Major update to v${update.newMajor}, check changelog for breaking changes`;
+      break;
+    case "minor":
+      note =
+        update.isBreaking || unstable
+          ? "Minor update in 0.x, may contain breaking changes"
+          : "Minor update, safe";
+      break;
+    case "patch":
+      note = update.isBreaking
+        ? "Patch update in 0.x, may contain breaking changes"
+        : "Patch update, safe";
+      break;
+    case "digest":
+      note = "New commit available";
+      break;
+    case "pin":
+      note = `Pin version to ${code(version)}`;
+      break;
+    default:
+      note = `${update.updateType} update`;
+  }
+  if (dep.updates.length > 1) note = `${code(version)}: ${note}`;
+  const pending = update.pendingVersions?.at(-1);
+  if (pending) {
+    note += ` (${code(clean(pending))} is newer, waits for minimum release age)`;
+  }
+  return note;
+}
+
+function noteCell(dep) {
+  if (dep.skipReason) return SKIP_REASONS[dep.skipReason];
+  if (isFloatingRef(dep)) {
+    return `Tracks ${code(dep.currentValue)}, not pinned to a version`;
+  }
+  const notes = dep.updates?.length
+    ? dep.updates.map((u) => updateNote(dep, u))
+    : ["Latest version"];
+  if (dep.isAbandoned) {
+    const last = dep.mostRecentTimestamp?.slice(0, 10);
+    notes.push(`No releases since ${last}, may be abandoned`);
+  }
+  if (dep.updates?.length && dep.changelogUrl) {
+    notes.push(`[changelog](${dep.changelogUrl})`);
+  }
+  return notes.join("<br>");
+}
+
+function status(dep) {
+  if (dep.skipReason) return "skipped";
+  if (isFloatingRef(dep)) return "other";
+  if (!dep.updates?.length) return "latest";
+  const types = dep.updates.map((u) => u.updateType);
+  return ["major", "minor", "patch"].find((t) => types.includes(t)) ?? "other";
+}
+
+// Collect deps grouped by stack. Same library with the same version used in
+// several files (or dependency groups) is shown once with list of files.
+function collectStacks(report) {
+  const stacks = new Map();
+  for (const repo of Object.values(report.repositories ?? {})) {
+    for (const [manager, packageFiles] of Object.entries(
+      repo.packageFiles ?? {},
+    )) {
+      const stack = managerToStack[manager] ?? manager;
+      if (!stacks.has(stack)) stacks.set(stack, new Map());
+      const deps = stacks.get(stack);
+      for (const file of packageFiles) {
+        for (const dep of file.deps ?? []) {
+          if (dep.skipReason && !SKIP_REASONS[dep.skipReason]) continue;
+          if (!dep.depName && !dep.packageName) continue;
+          const key = `${dep.depName ?? dep.packageName}@${dep.currentValue}`;
+          if (!deps.has(key)) {
+            deps.set(key, { ...dep, status: status(dep), files: new Set() });
+          }
+          deps.get(key).files.add(file.packageFile);
+        }
+      }
+    }
+  }
+  return new Map(
+    [...stacks]
+      .map(([stack, deps]) => [
+        stack,
+        [...deps.values()].sort(
+          (a, b) =>
+            SEVERITY[a.status] - SEVERITY[b.status] ||
+            String(a.depName).localeCompare(String(b.depName)),
+        ),
+      ])
+      .filter(([, deps]) => deps.length),
+  );
+}
+
+function collectProblems(report) {
+  return [
+    ...(report.problems ?? []),
+    ...Object.values(report.repositories ?? {}).flatMap((r) => r.problems ?? []),
+  ];
+}
+
+function renderSummary(byStack) {
+  const lines = [
+    "| Stack | Libraries | Up to date | Major | Minor | Patch | Other | Skipped |",
+    "|---|---|---|---|---|---|---|---|",
+  ];
+  for (const [stack, deps] of byStack) {
+    const n = (s) => deps.filter((d) => d.status === s).length || "";
+    lines.push(
+      `| ${[
+        stack,
+        deps.length,
+        n("latest"),
+        n("major"),
+        n("minor"),
+        n("patch"),
+        n("other"),
+        n("skipped"),
+      ].join(" | ")} |`,
+    );
+  }
+  return lines.join("\n");
+}
+
+function renderTable(deps) {
+  const allFiles = new Set(deps.flatMap((d) => [...d.files]));
+  const withFiles = allFiles.size > 1;
+  const lines = [
+    `| Library | In use | Available | Note |${withFiles ? " Files |" : ""}`,
+    `|---|:---:|:---:|---|${withFiles ? "---|" : ""}`,
+  ];
+  for (const dep of deps) {
+    const cells = [
+      libraryCell(dep),
+      inUseCell(dep),
+      availableCell(dep),
+      noteCell(dep),
+    ];
+    if (withFiles) cells.push([...dep.files].map(code).join("<br>"));
+    lines.push(`| ${cells.join(" | ")} |`);
+  }
+  return lines.join("\n");
+}
+
+export function render(report, stacks, title) {
+  const out = [`## ${title}`, ""];
+  if (!stacks.length) {
+    out.push("No supported stacks detected, nothing to check.");
+    return { markdown: out.join("\n") + "\n", count: 0 };
+  }
+
+  const grouped = report ? collectStacks(report) : new Map();
+  const byStack = [...new Set([...stacks, ...grouped.keys()])]
+    .filter((s) => grouped.has(s))
+    .map((s) => [s, grouped.get(s)]);
+  const outdated = byStack
+    .flatMap(([, deps]) => deps)
+    .filter((d) => d.updates?.length && !d.skipReason).length;
+
+  out.push(`Checked stacks: ${stacks.map(code).join(", ")}`, "");
+  out.push(
+    outdated
+      ? `Libraries with updates: **${outdated}**`
+      : "All libraries are up to date.",
+    "",
+  );
+  if (byStack.length) out.push("### Summary", "", renderSummary(byStack), "");
+
+  for (const [stack, deps] of byStack) {
+    const files = [...new Set(deps.flatMap((d) => [...d.files]))];
+    const title = files.length === 1 ? `${stack} — ${code(files[0])}` : stack;
+    out.push(`### ${title}`, "", renderTable(deps), "");
+  }
+
+  const problems = report ? collectProblems(report) : [];
+  if (problems.length) {
+    out.push("<details><summary>Renovate problems</summary>", "");
+    for (const p of problems) {
+      out.push(`- **${p.level ?? "warn"}**: ${p.message ?? p.msg}`);
+    }
+    out.push("", "</details>", "");
+  }
+
+  return { markdown: out.join("\n"), count: outdated };
+}
+
+function setOutput(name, value) {
+  if (!process.env.GITHUB_OUTPUT) return;
+  const delimiter = `EOF_${crypto.randomUUID()}`;
+  fs.appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `${name}<<${delimiter}\n${value}\n${delimiter}\n`,
+  );
+}
+
+function main() {
+  const reportPath = process.env.REPORT_PATH;
+  const report =
+    reportPath && fs.existsSync(reportPath)
+      ? JSON.parse(fs.readFileSync(reportPath, "utf8"))
+      : null;
+  const stacks = (process.env.STACKS ?? "").split(",").filter(Boolean);
+  const { markdown, count } = render(
+    report,
+    stacks,
+    process.env.TITLE || "Dependency updates",
+  );
+
+  fs.writeFileSync(process.env.MARKDOWN_PATH, markdown);
+  console.log(markdown);
+  setOutput("report", markdown);
+  setOutput("updates-count", count);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main();

@@ -256,6 +256,18 @@ A reusable workflow that's used to deploy files from GitHub to WPEngine.
 
 For more info on inputs, secrets and setup of this workflow, see the full documentation in [Saritasa DevOps](https://devops.docs.saritasa.cloud/cicd/wordpress/wpengine/)
 
+## Dependency updates report
+
+A reusable workflow that detects project stacks (python, node, dotnet, php, go, github-actions), looks up available dependency updates using Renovate in dry-run mode and adds a markdown report to the job summary:
+
+```yaml
+jobs:
+  dependency-updates-report:
+    uses: saritasa-nest/saritasa-github-actions/.github/workflows/dependency-updates-report.yaml@v7.1
+```
+
+For more info on inputs, outputs and report format, see [dependency-updates-report action](.github/actions/dependency-updates-report/README.md)
+
 ## Cleanup PR caches
 
 PR-specific caches can be deleted after the pull request is closed by using the `cleanup-pr-cache.yaml` reusable workflow:
@@ -272,4 +284,4 @@ PR-specific caches can be deleted after the pull request is closed by using the 
     uses: saritasa-nest/saritasa-github-actions/.github/workflows/cleanup-pr-cache.yaml@v6.3
 ```
 
-That way workflow won't be able to delete different PR caches, or caches from `main` branch. 
+That way workflow won't be able to delete different PR caches, or caches from `main` branch.

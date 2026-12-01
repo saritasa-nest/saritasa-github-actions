@@ -1,0 +1,135 @@
+---
+name: dependency-updates-report
+description: |
+  Detect project stacks (python, node, dotnet, php, go, github-actions),
+  look up available dependency updates using Renovate in dry-run mode and
+  render a markdown maintenance report: summary per stack and
+  `Library | In use | Available | Note` table per stack.
+
+  Renovate config from the repository (e.g. `.github/renovate.json5`) is
+  respected by default, so `ignoreDeps`, disabled `packageRules` and
+  `minimumReleaseAge` (versions waiting for it are mentioned in `Note`)
+  work the same way as in Renovate PRs.
+
+inputs:
+  github-token:
+    description: |
+      Token used by Renovate for github.com lookups (github-tags,
+      github-releases, github-actions datasources) to avoid rate limits.
+    required: false
+    default: ${{ github.token }}
+  working-directory:
+    description: Directory with the project to check.
+    required: false
+    default: "."
+  stacks:
+    description: |
+      `auto` to detect stacks or comma-separated list of stacks to check.
+      Supported: python, node (including frontend projects), dotnet, php, go,
+      github-actions.
+    required: false
+    default: "auto"
+  use-repo-config:
+    description: Respect Renovate config from the repository.
+    required: false
+    default: "true"
+  renovate-version:
+    description: Renovate npm package version.
+    required: false
+    default: "44.258.3"
+  node-version:
+    description: Node.js version used to run Renovate (Renovate requires 24+).
+    required: false
+    default: "24"
+  log-level:
+    description: Renovate log level (debug, info, warn, error).
+    required: false
+    default: "info"
+  title:
+    description: Report title.
+    required: false
+    default: "Dependency updates"
+  job-summary:
+    description: Add report to the job summary.
+    required: false
+    default: "true"
+
+outputs:
+  stacks:
+    description: Comma-separated list of checked stacks.
+    value: ${{ steps.detect.outputs.stacks }}
+  updates-count:
+    description: Number of libraries that have available updates.
+    value: ${{ steps.report.outputs.updates-count }}
+  report:
+    description: Markdown report.
+    value: ${{ steps.report.outputs.report }}
+  report-json:
+    description: Path to raw Renovate JSON report.
+    value: ${{ steps.paths.outputs.report-json }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare paths
+      id: paths
+      shell: bash
+      run: |
+        dir="${RUNNER_TEMP}/dependency-updates-report"
+        mkdir -p "${dir}"
+        {
+          echo "dir=${dir}"
+          echo "config=${dir}/renovate-global-config.json"
+          echo "report-json=${dir}/renovate-report.json"
+          echo "report-md=${dir}/report.md"
+        } >> "${GITHUB_OUTPUT}"
+
+    - name: Setup Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Detect stacks
+      id: detect
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INPUT_STACKS: ${{ inputs.stacks }}
+        CONFIG_PATH: ${{ steps.paths.outputs.config }}
+      run: node "${GITHUB_ACTION_PATH}/scripts/detect_stack.mjs"
+
+    - name: Look up updates with Renovate
+      if: steps.detect.outputs.stacks != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RENOVATE_VERSION: ${{ inputs.renovate-version }}
+        RENOVATE_PLATFORM: local
+        RENOVATE_DRY_RUN: lookup
+        RENOVATE_ONBOARDING: "false"
+        RENOVATE_REQUIRE_CONFIG: ${{ inputs.use-repo-config == 'true' && 'optional' || 'ignored' }}
+        RENOVATE_CONFIG_FILE: ${{ steps.paths.outputs.config }}
+        RENOVATE_REPORT_TYPE: file
+        RENOVATE_REPORT_PATH: ${{ steps.paths.outputs.report-json }}
+        RENOVATE_BASE_DIR: ${{ steps.paths.outputs.dir }}/base
+        RENOVATE_CACHE_DIR: ${{ steps.paths.outputs.dir }}/cache
+        RENOVATE_GITHUB_COM_TOKEN: ${{ inputs.github-token }}
+        LOG_LEVEL: ${{ inputs.log-level }}
+      run: npx --yes "renovate@${RENOVATE_VERSION}"
+
+    - name: Render report
+      id: report
+      shell: bash
+      env:
+        REPORT_PATH: ${{ steps.paths.outputs.report-json }}
+        MARKDOWN_PATH: ${{ steps.paths.outputs.report-md }}
+        STACKS: ${{ steps.detect.outputs.stacks }}
+        TITLE: ${{ inputs.title }}
+      run: node "${GITHUB_ACTION_PATH}/scripts/render_report.mjs"
+
+    - name: Add report to job summary
+      if: inputs.job-summary == 'true'
+      shell: bash
+      env:
+        MARKDOWN_PATH: ${{ steps.paths.outputs.report-md }}
+      run: cat "${MARKDOWN_PATH}" >> "${GITHUB_STEP_SUMMARY}"
