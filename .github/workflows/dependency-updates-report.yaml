@@ -5,7 +5,8 @@ name: dependency-updates-report
 #
 # The workflow detects project stacks, looks up available dependency updates
 # using Renovate in dry-run mode (nothing is committed and no PRs are created)
-# and adds markdown report to the job summary and workflow outputs
+# and adds markdown report to the job summary and workflow outputs. Raw
+# Renovate JSON report is uploaded as a workflow artifact
 
 on:
   workflow_call:
@@ -43,6 +44,21 @@ on:
         type: string
         required: false
         default: Dependency updates
+      upload_artifact:
+        description: Upload raw Renovate JSON report as a workflow artifact
+        type: boolean
+        required: false
+        default: true
+      artifact_name:
+        description: Name of the uploaded artifact
+        type: string
+        required: false
+        default: dependency-updates-report
+      artifact_retention_days:
+        description: Number of days to keep the artifact, repository default is used if empty
+        type: string
+        required: false
+        default: ""
     secrets:
       lookup_token:
         description: |
@@ -60,6 +76,12 @@ on:
       report:
         description: Markdown report
         value: ${{ jobs.dependency-updates-report.outputs.report }}
+      artifact_id:
+        description: ID of the uploaded artifact with raw Renovate JSON report
+        value: ${{ jobs.dependency-updates-report.outputs.artifact_id }}
+      artifact_url:
+        description: URL of the uploaded artifact with raw Renovate JSON report
+        value: ${{ jobs.dependency-updates-report.outputs.artifact_url }}
 
 permissions:
   contents: read
@@ -72,6 +94,8 @@ jobs:
       stacks: ${{ steps.report.outputs.stacks }}
       updates_count: ${{ steps.report.outputs.updates-count }}
       report: ${{ steps.report.outputs.report }}
+      artifact_id: ${{ steps.report.outputs.artifact-id }}
+      artifact_url: ${{ steps.report.outputs.artifact-url }}
     steps:
       # Caller repository is checked out into a separate directory, so the
       # action sources are not scanned as part of the project
@@ -96,3 +120,6 @@ jobs:
           use-repo-config: ${{ inputs.use_repo_config }}
           renovate-version: ${{ inputs.renovate_version }}
           title: ${{ inputs.title }}
+          upload-artifact: ${{ inputs.upload_artifact }}
+          artifact-name: ${{ inputs.artifact_name }}
+          artifact-retention-days: ${{ inputs.artifact_retention_days }}

@@ -53,6 +53,22 @@ inputs:
     description: Add report to the job summary.
     required: false
     default: "true"
+  upload-artifact:
+    description: Upload raw Renovate JSON report as a workflow artifact.
+    required: false
+    default: "true"
+  artifact-name:
+    description: |
+      Name of the uploaded artifact, must be unique within a workflow run
+      (e.g. when the action is used several times in one run).
+    required: false
+    default: "dependency-updates-report"
+  artifact-retention-days:
+    description: |
+      Number of days to keep the artifact, repository default is used if
+      empty.
+    required: false
+    default: ""
 
 outputs:
   stacks:
@@ -67,6 +83,12 @@ outputs:
   report-json:
     description: Path to raw Renovate JSON report.
     value: ${{ steps.paths.outputs.report-json }}
+  artifact-id:
+    description: ID of the uploaded artifact with raw Renovate JSON report.
+    value: ${{ steps.artifact.outputs.artifact-id }}
+  artifact-url:
+    description: URL of the uploaded artifact with raw Renovate JSON report.
+    value: ${{ steps.artifact.outputs.artifact-url }}
 
 runs:
   using: composite
@@ -133,3 +155,13 @@ runs:
       env:
         MARKDOWN_PATH: ${{ steps.paths.outputs.report-md }}
       run: cat "${MARKDOWN_PATH}" >> "${GITHUB_STEP_SUMMARY}"
+
+    - name: Upload Renovate JSON report
+      id: artifact
+      if: inputs.upload-artifact == 'true' && steps.detect.outputs.stacks != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.paths.outputs.report-json }}
+        retention-days: ${{ inputs.artifact-retention-days }}
+        if-no-files-found: error

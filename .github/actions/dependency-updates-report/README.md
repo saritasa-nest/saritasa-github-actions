@@ -11,6 +11,7 @@ Nothing is committed and no PRs are created, Renovate is used only for dependenc
 - Respects Renovate config from the repository (`ignoreDeps`, disabled `packageRules`, `minimumReleaseAge`)
 - Generates summary per stack and `Library | In use | Available | Note` table per stack
 - Adds report to the job summary and action outputs
+- Uploads raw Renovate JSON report as a workflow artifact
 
 ## Supported stacks
 
@@ -67,15 +68,43 @@ Libraries with updates: **19**
 | `log-level`         | No       | `info`                | Renovate log level                                                       |
 | `title`             | No       | `Dependency updates`  | Report title                                                             |
 | `job-summary`       | No       | `true`                | Add report to the job summary                                            |
+| `upload-artifact`   | No       | `true`                | Upload raw Renovate JSON report as a workflow artifact                   |
+| `artifact-name`     | No       | `dependency-updates-report` | Artifact name, must be unique within a workflow run                |
+| `artifact-retention-days` | No | -                     | Number of days to keep the artifact, repository default is used if empty |
 
 ## Outputs
 
-| Output          | Description                                     |
-| --------------- | ----------------------------------------------- |
-| `stacks`        | Comma-separated list of checked stacks          |
-| `updates-count` | Number of libraries that have available updates |
-| `report`        | Markdown report                                 |
-| `report-json`   | Path to raw Renovate JSON report                |
+| Output          | Description                                          |
+| --------------- | ---------------------------------------------------- |
+| `stacks`        | Comma-separated list of checked stacks               |
+| `updates-count` | Number of libraries that have available updates      |
+| `report`        | Markdown report                                      |
+| `report-json`   | Path to raw Renovate JSON report                     |
+| `artifact-id`   | ID of the uploaded artifact with Renovate JSON report |
+| `artifact-url`  | URL of the uploaded artifact with Renovate JSON report |
+
+## JSON artifact
+
+Raw Renovate report (`renovate-report.json`, [`--report-type=file`](https://docs.renovatebot.com/self-hosted-configuration/#reporttype)) is uploaded as `dependency-updates-report` artifact. It can be downloaded:
+
+- from the workflow run page
+- in the next jobs of the same workflow run with `actions/download-artifact`
+- by external services via GitHub API using `artifact-id` output: [Download an artifact](https://docs.github.com/en/rest/actions/artifacts#download-an-artifact)
+
+```yaml
+  process-report:
+    needs: dependency-updates-report
+    runs-on: saritasa-rocks-eks
+    steps:
+      - name: Download dependency updates report
+        uses: actions/download-artifact@v8
+        with:
+          name: dependency-updates-report
+      - name: Process report
+        run: jq '.repositories[].packageFiles | keys' renovate-report.json
+```
+
+> **Note:** Renovate JSON report format is [experimental](https://docs.renovatebot.com/self-hosted-configuration/#reporttype) and may change between Renovate versions.
 
 > **Note:** the action installs Node.js with `actions/setup-node`, so Node.js version in the job is changed for the next steps.
 
@@ -111,12 +140,15 @@ jobs:
       stacks: node,dotnet
       working_directory: src
       use_repo_config: false
+      artifact_retention_days: "7"
     secrets:
       # Optional, needed when dependencies come from private repositories
       lookup_token: ${{ secrets.LOOKUP_TOKEN }}
 ```
 
-Reusable workflow outputs: `stacks`, `updates_count`, `report`.
+Reusable workflow artifact inputs: `upload_artifact` (default `true`), `artifact_name` (default `dependency-updates-report`), `artifact_retention_days`.
+
+Reusable workflow outputs: `stacks`, `updates_count`, `report`, `artifact_id`, `artifact_url`.
 
 ### Composite action
 
