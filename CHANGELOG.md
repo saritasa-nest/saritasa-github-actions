@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01
+
+[v7.1]
+
+- [associated PR](https://github.com/saritasa-nest/saritasa-github-actions/pull/56)
+- Added `dependency-updates-report` action and reusable workflow
+
 ## 2026-09-15
 
 [v6.4]
