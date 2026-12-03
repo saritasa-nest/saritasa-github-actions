@@ -37,6 +37,16 @@ on:
         required: false
       base_registries_auth:
         required: false
+      push_dockerhub_username:
+        description: |
+          Docker Hub username used to publish images,
+          required for images with the `dockerhub_repository` environment variable
+        required: false
+      push_dockerhub_token:
+        description: |
+          Docker Hub PAT with the `Read & Write` scope used to publish images,
+          required for images with the `dockerhub_repository` environment variable
+        required: false
       slack_webhook_url:
         required: true
 
@@ -129,6 +139,8 @@ jobs:
           base_registry_password: ${{ secrets.base_registry_password }}
           base_registries_auth: ${{ secrets.base_registries_auth }}
           github_token_login: ${{ inputs.github_token_login }}
+          push_dockerhub_username: ${{ secrets.push_dockerhub_username }}
+          push_dockerhub_token: ${{ secrets.push_dockerhub_token }}
           environment: ${{ matrix.environment }}
           slack_webhook_url: ${{ secrets.slack_webhook_url }}
 

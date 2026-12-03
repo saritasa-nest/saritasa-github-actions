@@ -1,6 +1,6 @@
 ## Build images
 
-The image build pipeline consists of a composite GitHub Action and a reusable workflow. Together, they build OCI images from changed Dockerfiles and push them to AWS ECR.
+The image build pipeline consists of a composite GitHub Action and a reusable workflow. Together, they build OCI images from changed Dockerfiles and push them to AWS ECR or Docker Hub.
 
 References:
 - [Composite action](./action.yaml)
@@ -20,7 +20,9 @@ When invoked for a particular build context and environment, the action performs
 
 2. Exports variables from `.env.merged` to the job environment.
 
-3. Configures AWS credentials via OIDC (using `aws_region` and `aws_gha_role`) and logs in to the target AWS ECR registry.
+3. Detects the target registry and logs in to it:
+   - Docker Hub, if `dockerhub_repository` is set: logs in using the `push_dockerhub_username` and `push_dockerhub_token` inputs;
+   - AWS ECR, if `ecr_repository_uri` is set: configures AWS credentials via OIDC (using `aws_region` and `aws_gha_role`) and logs in to the target AWS ECR registry.
 
 4. Optionally authenticates to OCI registries used for base image pulls.
 
@@ -30,7 +32,8 @@ When invoked for a particular build context and environment, the action performs
 
 6. If the requested build platforms are not exactly the runner's native platform, QEMU and Docker Buildx are configured for multi-platform builds.
 
-7. Builds and pushes the image to AWS ECR using the resolved and `latest` tags.
+7. Builds and pushes the image to the target registry using the resolved and `latest` tags.
+   If `tag_commit_sha=true` is set, the short commit SHA is appended to the resolved tag, e.g. `3.14.10-trixie-a1b2c3d`.
 
 8. Uploads build metadata for the pull-request comment as an artifact (a JSON file).
 
@@ -47,16 +50,32 @@ When invoked for a particular build context and environment, the action performs
 - `base_registry_password` (optional): Password, PAT, robot token, or equivalent credential for `base_registry`.
 - `base_registries_auth` (optional): Multi-registry authentication configuration. Use this instead of the `base_registry_*` inputs when credentials for more than one registry are required.
 - `github_token_login` (optional, default `false`): Authenticate to `ghcr.io` using the job's `GITHUB_TOKEN`.
+- `push_dockerhub_username` (optional): Docker Hub username used to publish the image. Required when `dockerhub_repository` is set.
+- `push_dockerhub_token` (optional): Docker Hub PAT with the `Read & Write` scope used to publish the image. Required when `dockerhub_repository` is set.
 
 #### Required environment variables (provided via [.env files listed above](#how-it-works))
+
+- `docker_repository`: OCI repository containing the base image, used for the digest-to-tag fallback lookup, e.g. `paketobuildpacks/builder-jammy-full`, `ghcr.io/actions/actions-runner`.
+- `platforms`: Comma-separated list of target platforms, e.g. `linux/amd64,linux/arm64`.
+
+For publishing to AWS ECR:
 
 - `aws_account`: AWS account ID used for the ECR registry metadata.
 - `aws_gha_role`: IAM role to assume via GitHub OIDC for ECR access.
 - `aws_region`: AWS region.
-- `docker_repository`: OCI repository containing the base image, used for the digest-to-tag fallback lookup, e.g. `paketobuildpacks/builder-jammy-full`, `ghcr.io/actions/actions-runner`.
 - `ecr_repository_name`: Name of the target ECR repository.
 - `ecr_repository_uri`: Full ECR repository URI, e.g. `123456789012.dkr.ecr.us-east-1.amazonaws.com/repository`.
-- `platforms`: Comma-separated list of target platforms, e.g. `linux/amd64,linux/arm64`.
+
+For publishing to Docker Hub:
+
+- `dockerhub_repository`: Target Docker Hub repository in the `<namespace>/<repository>` format, e.g. `saritasallc/python-ci`.
+
+Optional:
+
+- `tag_commit_sha`: If set to `true`, the first 7 characters of the PR head commit SHA are appended to the resolved tag,
+  e.g. `3.14.10-trixie-a1b2c3d`. Use it when the image contains other dependencies besides the base image
+  (e.g. tools installed with their own version `ARG`s), so that each build gets a unique tag instead of overwriting the
+  tag of the base image.
 
 #### Dockerfile requirement
 
@@ -68,7 +87,7 @@ ARG IMAGE_SHA=sha256:4545f6f30e1a27874c6c8a1d5be04fa8c6ada2a8c0b2bdd39e283dd2493
 FROM quay.io/argoproj/argocli:${IMAGE_TAG}@${IMAGE_SHA}
 ```
 
-`IMAGE_TAG` is used as the tag of the image published to ECR, while `IMAGE_SHA` keeps the base image pull pinned to an immutable digest.
+`IMAGE_TAG` is used as the tag of the published image, while `IMAGE_SHA` keeps the base image pull pinned to an immutable digest.
 
 > [!TIP]
 > Both `IMAGE_TAG` and `IMAGE_SHA` should be maintained by Renovate so that base-image updates keep the tag and digest in sync.
@@ -118,6 +137,8 @@ Secrets:
 - `base_registry_username` (optional): Username for `base_registry`.
 - `base_registry_password` (optional): Password/token for `base_registry`.
 - `base_registries_auth` (optional): Multi-registry authentication configuration.
+- `push_dockerhub_username` (optional): Docker Hub username used to publish images with `dockerhub_repository`.
+- `push_dockerhub_token` (optional): Docker Hub PAT with the `Read & Write` scope used to publish images with `dockerhub_repository`.
 - `slack_webhook_url` (required): Slack Incoming Webhook URL for build result notifications.
 
 ### Call the reusable workflow from a repository
@@ -214,7 +235,33 @@ The repository running the workflow must have read access to the private GHCR pa
 https://github.com/orgs/${org_name}/packages/container/${image_name}/settings
 ```
 
-#### 4. Add the build-images workflow
+#### 4. Configure the target registry
+
+The target registry is selected separately for each image via the [environment variables](#required-environment-variables-provided-via-env-files-listed-above) from its `.env` files.
+
+**AWS ECR** (default): set `ecr_repository_name`, `ecr_repository_uri` and the AWS variables. Authorization into AWS is performed using the [GitHub OIDC provider](#github-oidc-provider).
+
+**Docker Hub**:
+
+1. Use the `saritasa-infra-v2-full` token from [keys.saritasa.cloud](https://keys.saritasa.cloud/cred/detail/jcVFhPTvQ9DBsomCJ83BPf/).
+
+2. Set `dockerhub_repository` in the image `.env` file:
+
+```sh
+dockerhub_repository=saritasallc/python-ci
+```
+
+3. Pass the secrets to the reusable workflow:
+
+```yaml
+jobs:
+  build-images:
+    secrets:
+      push_dockerhub_username: ${{ secrets.PUSH_DOCKERHUB_USERNAME }}
+      push_dockerhub_token: ${{ secrets.PUSH_DOCKERHUB_TOKEN }}
+```
+
+#### 5. Add the build-images workflow
 
 Add the `build-images.yaml` workflow that starts when the `build-images` label is added to a pull request opened by Renovate Bot:
 
@@ -284,11 +331,11 @@ jobs:
 
 Adjust the registry authentication inputs and secrets according to the repository's needs. See the section above for details.
 
-#### 5. Add changelog automation
+#### 6. Add changelog automation
 
 Add the [add-changelog-entry](../add-changelog-entry/action.yml) action to update the changelog after merging a PR to the main branch.
 
-#### 6. Configure Mergeable
+#### 7. Configure Mergeable
 
 Configure the required Mergeable checks in `.github/mergeable.yml` so that Renovate PRs containing Docker image updates can follow the automated build and merge process.
 
@@ -387,7 +434,7 @@ mergeable:
         merge_method: squash
 ```
 
-#### 7. Configure repository labels and rulesets
+#### 8. Configure repository labels and rulesets
 
 Add the build labels to the `.github/settings.yaml` file:
 
