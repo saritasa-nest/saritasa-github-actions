@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-03
+
+[v7.1]
+
+- [associated PR](https://github.com/saritasa-nest/saritasa-github-actions/pull/57)
+- Add Docker Hub publishing and optional commit SHA image tags to the `build-images` workflow
+
 ## 2026-09-15
 
 [v6.4]

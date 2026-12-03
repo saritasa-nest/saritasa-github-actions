@@ -11,7 +11,11 @@ Author: @{{ author }}
 {%- if status == 'success' %}
 Created images:
 {%- for image in images %}
+{%- if image.registry == 'dockerhub' %}
+▶ [`{{ image.dockerhub_repo }}:{{ image.tag }}`](https://hub.docker.com/r/{{ image.dockerhub_repo }}/tags?name={{ image.tag }}) (Docker Hub)
+{%- else %}
 ▶ [`{{ image.ecr_repo }}`](https://{{ image.aws_region }}.console.aws.amazon.com/ecr/repositories/{{ image.ecr_type }}/{{ image.aws_account }}/{{ image.ecr_repo }}/_/image/{{ image.digest }}/details)
+{%- endif %}
 {%- endfor %}
 {%- endif %}
 
