@@ -144,7 +144,11 @@ jobs:
     secrets:
       # Optional, needed when dependencies come from private repositories
       lookup_token: ${{ secrets.LOOKUP_TOKEN }}
+      # Optional, raw Renovate JSON report is sent to `report_url` when set
+      report_api_key: ${{ secrets.DEPENDENCY_REPORT_API_KEY }}
 ```
+
+When `report_api_key` secret is set, raw Renovate JSON report is sent as `POST` request to `report_url` input (default `https://api.tessa.saritasa.rocks/api/v1/ai/dependency-reports/process/`) with `X-API-KEY` header.
 
 Reusable workflow artifact inputs: `upload_artifact` (default `true`), `artifact_name` (default `dependency-updates-report`), `artifact_retention_days`.
 
