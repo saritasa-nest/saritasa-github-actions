@@ -11,7 +11,15 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { STACKS } from "./detect_stack.mjs";
 
-const SEVERITY = { major: 0, minor: 1, patch: 2, other: 3, latest: 4, skipped: 5 };
+const SEVERITY = {
+  major: 0,
+  minor: 1,
+  patch: 2,
+  other: 3,
+  unchecked: 4,
+  latest: 5,
+  skipped: 6,
+};
 
 // Only skips configured by humans are shown, technical ones (lock file only
 // deps, versions with variables like `${{ inputs.version }}`, local paths,
@@ -28,10 +36,19 @@ const managerToStack = Object.fromEntries(
   ),
 );
 
-const escape = (value) => String(value).replaceAll("|", "\\|");
+const escape = (value) =>
+  String(value).replaceAll("|", "\\|").replace(/\s*\n\s*/g, " ");
 const code = (value) => `\`${String(value).replaceAll("`", "")}\``;
 const clean = (value) => String(value).replace(/^[=~^v ]+/, "");
 const shortDigest = (digest) => digest?.replace(/^sha256:/, "").slice(0, 7);
+// Renovate returns empty `updates` with `warnings` when lookup fails
+// (registry errors, unknown package, no matching versions), such deps are
+// not checked and must not be shown as up to date
+const isLookupFailed = (dep) =>
+  Boolean(dep.lookupFailed) ||
+  (!dep.updates?.length && Boolean(dep.warnings?.length));
+const warningNotes = (dep) =>
+  (dep.warnings ?? []).map((w) => escape(w.message ?? w.topic));
 // Reference to a branch or floating tag (`@main`, `:latest`) instead of
 // a version, so there is nothing to compare with
 const isFloatingRef = (dep) =>
@@ -55,7 +72,7 @@ function inUseCell(dep) {
 }
 
 function availableCell(dep) {
-  if (dep.skipReason || isFloatingRef(dep)) return "-";
+  if (dep.skipReason || isLookupFailed(dep) || isFloatingRef(dep)) return "-";
   if (!dep.updates?.length) return inUseCell(dep);
   return dep.updates
     .map((u) => {
@@ -105,12 +122,16 @@ function updateNote(dep, update) {
 
 function noteCell(dep) {
   if (dep.skipReason) return SKIP_REASONS[dep.skipReason];
+  if (isLookupFailed(dep)) {
+    return ["Not checked, lookup failed", ...warningNotes(dep)].join("<br>");
+  }
   if (isFloatingRef(dep)) {
     return `Tracks ${code(dep.currentValue)}, not pinned to a version`;
   }
   const notes = dep.updates?.length
     ? dep.updates.map((u) => updateNote(dep, u))
     : ["Latest version"];
+  notes.push(...warningNotes(dep));
   if (dep.isAbandoned) {
     const last = dep.mostRecentTimestamp?.slice(0, 10);
     notes.push(`No releases since ${last}, may be abandoned`);
@@ -123,6 +144,7 @@ function noteCell(dep) {
 
 function status(dep) {
   if (dep.skipReason) return "skipped";
+  if (isLookupFailed(dep)) return "unchecked";
   if (isFloatingRef(dep)) return "other";
   if (!dep.updates?.length) return "latest";
   const types = dep.updates.map((u) => u.updateType);
@@ -144,9 +166,29 @@ function collectStacks(report) {
         for (const dep of file.deps ?? []) {
           if (dep.skipReason && !SKIP_REASONS[dep.skipReason]) continue;
           if (!dep.depName && !dep.packageName) continue;
-          const key = `${dep.depName ?? dep.packageName}@${dep.currentValue}`;
+          const depStatus = status(dep);
+          // Same library may have different lookup results in different
+          // files (e.g. disabled by `packageRules` only in one of them), so
+          // such occurrences are shown separately
+          const key = JSON.stringify([
+            dep.depName ?? dep.packageName,
+            dep.packageName,
+            dep.datasource,
+            dep.currentValue,
+            dep.lockedVersion,
+            dep.currentVersion,
+            dep.currentDigest,
+            dep.skipReason,
+            depStatus,
+            (dep.updates ?? []).map((u) => [
+              u.updateType,
+              u.newVersion ?? u.newValue,
+              u.newDigest,
+              u.pendingVersions?.at(-1),
+            ]),
+          ]);
           if (!deps.has(key)) {
-            deps.set(key, { ...dep, status: status(dep), files: new Set() });
+            deps.set(key, { ...dep, status: depStatus, files: new Set() });
           }
           deps.get(key).files.add(file.packageFile);
         }
@@ -176,8 +218,8 @@ function collectProblems(report) {
 
 function renderSummary(byStack) {
   const lines = [
-    "| Stack | Libraries | Up to date | Major | Minor | Patch | Other | Skipped |",
-    "|---|---|---|---|---|---|---|---|",
+    "| Stack | Libraries | Up to date | Major | Minor | Patch | Other | Unchecked | Skipped |",
+    "|---|---|---|---|---|---|---|---|---|",
   ];
   for (const [stack, deps] of byStack) {
     const n = (s) => deps.filter((d) => d.status === s).length || "";
@@ -190,6 +232,7 @@ function renderSummary(byStack) {
         n("minor"),
         n("patch"),
         n("other"),
+        n("unchecked"),
         n("skipped"),
       ].join(" | ")} |`,
     );
@@ -228,17 +271,34 @@ export function render(report, stacks, title) {
   const byStack = [...new Set([...stacks, ...grouped.keys()])]
     .filter((s) => grouped.has(s))
     .map((s) => [s, grouped.get(s)]);
-  const outdated = byStack
-    .flatMap(([, deps]) => deps)
-    .filter((d) => d.updates?.length && !d.skipReason).length;
+  const allDeps = byStack.flatMap(([, deps]) => deps);
+  const outdated = allDeps.filter(
+    (d) => d.updates?.length && !d.skipReason,
+  ).length;
+  const unchecked = allDeps.filter((d) => d.status === "unchecked").length;
+  // Up to date only when at least one library was looked up and all looked
+  // up libraries are on the latest version
+  const allLatest =
+    allDeps.some((d) => d.status === "latest") &&
+    allDeps.every((d) => ["latest", "skipped"].includes(d.status));
 
   out.push(`Checked stacks: ${stacks.map(code).join(", ")}`, "");
-  out.push(
-    outdated
-      ? `Libraries with updates: **${outdated}**`
-      : "No available updates found.",
-    "",
-  );
+  if (outdated) {
+    out.push(`Libraries with updates: **${outdated}**`, "");
+  } else if (!allDeps.length) {
+    out.push("No dependencies found to check.", "");
+  } else {
+    out.push(
+      allLatest ? "All libraries are up to date." : "No available updates found.",
+      "",
+    );
+  }
+  if (unchecked) {
+    out.push(
+      `Libraries not checked (lookup failed): **${unchecked}**`,
+      "",
+    );
+  }
   if (byStack.length) out.push("### Summary", "", renderSummary(byStack), "");
 
   for (const [stack, deps] of byStack) {

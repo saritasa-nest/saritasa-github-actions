@@ -36,9 +36,9 @@ Libraries with updates: **19**
 
 ### Summary
 
-| Stack          | Libraries | Up to date | Major | Minor | Patch | Other | Skipped |
-| -------------- | --------- | ---------- | ----- | ----- | ----- | ----- | ------- |
-| python         | 47        | 26         | 4     | 10    | 5     |       | 2       |
+| Stack          | Libraries | Up to date | Major | Minor | Patch | Other | Unchecked | Skipped |
+| -------------- | --------- | ---------- | ----- | ----- | ----- | ----- | --------- | ------- |
+| python         | 47        | 25         | 4     | 10    | 5     |       | 1         | 2       |
 
 ### python — `pyproject.toml`
 
@@ -48,10 +48,12 @@ Libraries with updates: **19**
 | django     | `6.1.1`  | `6.1.3`              | Patch update, safe                                                       |
 | arrow      | `1.4.0`  | `1.4.0`              | Latest version<br>No releases since 2025-10-18, may be abandoned         |
 | drf-spectacular | `0.29.0` | -               | Ignored in Renovate config                                               |
+| private-lib | `1.2.0` | -                    | Not checked, lookup failed<br>Failed to look up pypi package private-lib |
 ```
 
 - Transitive dependencies from lock files are not shown, they are updated by Renovate lock file maintenance
 - Dependencies with versions that can't be checked (variables like `${{ inputs.version }}`, local paths) are hidden
+- Dependencies whose lookup failed (registry errors, private packages without credentials, etc.) are counted as `Unchecked` and shown with Renovate warnings, not as up to date
 - Branch or floating tag references (e.g. `main`, `latest`) are shown as `Tracks main, not pinned to a version`
 - `Files` column is added when stack has several dependency files
 
@@ -62,7 +64,6 @@ Libraries with updates: **19**
 | `github-token`      | No       | `${{ github.token }}` | Token used by Renovate for github.com lookups to avoid rate limits       |
 | `working-directory` | No       | `.`                   | Directory with the project to check                                      |
 | `stacks`            | No       | `auto`                | `auto` to detect stacks or comma-separated list of stacks to check       |
-| `use-repo-config`   | No       | `true`                | Respect Renovate config from the repository                              |
 | `renovate-version`  | No       | `44.258.3`            | Renovate npm package version                                             |
 | `node-version`      | No       | `24`                  | Node.js version used to run Renovate (Renovate requires 24+)             |
 | `log-level`         | No       | `info`                | Renovate log level                                                       |
@@ -139,7 +140,6 @@ jobs:
       runner: saritasa-rocks-eks
       stacks: node,dotnet
       working_directory: src
-      use_repo_config: false
       artifact_retention_days: "7"
     secrets:
       # Optional, needed when dependencies come from private repositories
@@ -173,4 +173,4 @@ steps:
 
 ## Private registries
 
-Renovate can't look up packages from private registries (private NuGet feeds, npm registries, etc.) without credentials, such packages won't have updates in the report.
+Renovate can't look up packages from private registries (private NuGet feeds, npm registries, etc.) without credentials, such packages are shown as `Unchecked` in the report.

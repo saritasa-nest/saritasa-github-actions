@@ -29,11 +29,6 @@ on:
         type: string
         required: false
         default: "."
-      use_repo_config:
-        description: Respect Renovate config from the repository
-        type: boolean
-        required: false
-        default: true
       renovate_version:
         description: Renovate npm package version
         type: string
@@ -129,7 +124,6 @@ jobs:
           github-token: ${{ secrets.lookup_token || github.token }}
           working-directory: repo/${{ inputs.working_directory }}
           stacks: ${{ inputs.stacks }}
-          use-repo-config: ${{ inputs.use_repo_config }}
           renovate-version: ${{ inputs.renovate_version }}
           title: ${{ inputs.title }}
           upload-artifact: ${{ inputs.upload_artifact }}

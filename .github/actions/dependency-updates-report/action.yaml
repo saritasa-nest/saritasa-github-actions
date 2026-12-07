@@ -29,10 +29,6 @@ inputs:
       Supported: python, node (including frontend projects), dotnet, php, go.
     required: false
     default: "auto"
-  use-repo-config:
-    description: Respect Renovate config from the repository.
-    required: false
-    default: "true"
   renovate-version:
     description: Renovate npm package version.
     required: false
@@ -128,7 +124,7 @@ runs:
         RENOVATE_PLATFORM: local
         RENOVATE_DRY_RUN: lookup
         RENOVATE_ONBOARDING: "false"
-        RENOVATE_REQUIRE_CONFIG: ${{ inputs.use-repo-config == 'true' && 'optional' || 'ignored' }}
+        RENOVATE_REQUIRE_CONFIG: optional
         RENOVATE_CONFIG_FILE: ${{ steps.paths.outputs.config }}
         RENOVATE_REPORT_TYPE: file
         RENOVATE_REPORT_PATH: ${{ steps.paths.outputs.report-json }}
