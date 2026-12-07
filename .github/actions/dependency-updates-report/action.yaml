@@ -97,8 +97,7 @@ runs:
       id: paths
       shell: bash
       run: |
-        dir="${RUNNER_TEMP}/dependency-updates-report"
-        mkdir -p "${dir}"
+        dir="$(mktemp -d "${RUNNER_TEMP}/dependency-updates-report.XXXXXX")"
         {
           echo "dir=${dir}"
           echo "config=${dir}/renovate-global-config.json"
