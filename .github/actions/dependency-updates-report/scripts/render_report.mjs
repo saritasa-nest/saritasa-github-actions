@@ -9,6 +9,7 @@
 //   GITHUB_OUTPUT - GitHub Actions outputs file
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import { STACKS } from "./detect_stack.mjs";
 
 const SEVERITY = {
@@ -347,4 +348,9 @@ function main() {
   setOutput("updates-count", count);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href
+) {
+  main();
+}

@@ -17,7 +17,7 @@ Nothing is committed and no PRs are created, Renovate is used only for dependenc
 
 | Stack            | Detected by                                                                                           | Renovate managers                                                         |
 | ---------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `python`         | `pyproject.toml`, `requirements*.txt`, `Pipfile`, `setup.py`, `setup.cfg`                             | `pep621`, `poetry`, `pip_requirements`, `pipenv`, `pip_setup`, `setup-cfg` |
+| `python`         | `pyproject.toml`, `requirements*.{txt,in}`, `requirements/*.{txt,in}`, `Pipfile`, `setup.py`, `setup.cfg` | `pep621`, `poetry`, `pip_requirements`, `pipenv`, `pip_setup`, `setup-cfg` |
 | `node`           | `package.json` (including frontend projects: Angular, React, Vue, etc.)                               | `npm`, `nvm`, `nodenv`                                                    |
 | `dotnet`         | `*.csproj`, `*.fsproj`, `*.vbproj`, `Directory.Packages.props`, `Directory.Build.props`, `dotnet-tools.json` | `nuget`                                                             |
 | `php`            | `composer.json`                                                                                       | `composer`                                                                |
@@ -62,7 +62,7 @@ Libraries with updates: **19**
 | Input               | Required | Default               | Description                                                              |
 | ------------------- | -------- | --------------------- | ------------------------------------------------------------------------ |
 | `github-token`      | No       | `${{ github.token }}` | Token used by Renovate for github.com lookups to avoid rate limits       |
-| `working-directory` | No       | `.`                   | Directory with the project to check                                      |
+| `working-directory` | No       | `.`                   | Directory with the project to check. Renovate config is read from the git root, scan is limited to this directory |
 | `stacks`            | No       | `auto`                | `auto` to detect stacks or comma-separated list of stacks to check       |
 | `renovate-version`  | No       | `44.258.3`            | Renovate npm package version                                             |
 | `node-version`      | No       | `24`                  | Node.js version used to run Renovate (Renovate requires 24+)             |

@@ -6,10 +6,21 @@
 //   CONFIG_PATH   - where to write generated Renovate global config
 //   GITHUB_OUTPUT - GitHub Actions outputs file
 // cspell:ignore gomod nodenv
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
-// Stack -> Renovate managers and file matchers used for detection
+// Default `pip_requirements` pattern doesn't match `requirements/*.txt` and
+// `*.in` files, so the same patterns are used both for detection and
+// Renovate `managerFilePatterns`
+const PIP_REQUIREMENTS_PATTERNS = [
+  /(^|\/)requirements[^/]*\.(txt|in)$/,
+  /(^|\/)requirements\/[^/]+\.(txt|in)$/,
+];
+
+// Stack -> Renovate managers, extra managers config and file matchers used
+// for detection
 // https://docs.renovatebot.com/modules/manager/
 export const STACKS = {
   python: {
@@ -21,10 +32,16 @@ export const STACKS = {
       "pip_setup",
       "setup-cfg",
     ],
+    config: {
+      pip_requirements: {
+        managerFilePatterns: PIP_REQUIREMENTS_PATTERNS.map(
+          (re) => `/${re.source}/`,
+        ),
+      },
+    },
     match: (rel, name) =>
       ["pyproject.toml", "Pipfile", "setup.py", "setup.cfg"].includes(name) ||
-      /^requirements.*\.(txt|in)$/.test(name) ||
-      /(^|\/)requirements\/[^/]+\.(txt|in)$/.test(rel),
+      PIP_REQUIREMENTS_PATTERNS.some((re) => re.test(rel)),
   },
   // Includes frontend projects (Angular, React, Vue, etc.) since all of them are
   // managed by `package.json`
@@ -96,6 +113,21 @@ export function detectStacks(root) {
   return found;
 }
 
+// Renovate `local` platform treats current directory as repository root, so
+// it's run from git root (to find repository Renovate config) and scan is
+// limited to the project directory with `includePaths`
+export function getRenovateRoot(cwd) {
+  try {
+    return execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return cwd;
+  }
+}
+
 function setOutput(name, value) {
   if (process.env.GITHUB_OUTPUT) {
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
@@ -124,13 +156,30 @@ function main() {
   }
 
   const managers = stacks.flatMap((s) => STACKS[s].managers);
-  const config = { enabledManagers: managers };
+  const config = Object.assign(
+    { enabledManagers: managers },
+    ...stacks.map((s) => STACKS[s].config ?? {}),
+  );
+  const root = getRenovateRoot(process.cwd());
+  const projectDir = path
+    .relative(fs.realpathSync(root), fs.realpathSync(process.cwd()))
+    .split(path.sep)
+    .join("/");
+  if (projectDir) config.includePaths = [`${projectDir}/**`];
   fs.writeFileSync(process.env.CONFIG_PATH, JSON.stringify(config, null, 2));
 
   console.log(`Stacks: ${stacks.join(", ") || "none"}`);
   console.log(`Managers: ${managers.join(", ") || "none"}`);
+  console.log(`Renovate root: ${root}`);
+  if (projectDir) console.log(`Include paths: ${config.includePaths}`);
   setOutput("stacks", stacks.join(","));
   setOutput("managers", managers.join(","));
+  setOutput("renovate-root", root);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href
+) {
+  main();
+}

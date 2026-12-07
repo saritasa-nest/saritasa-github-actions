@@ -20,7 +20,10 @@ inputs:
     required: false
     default: ${{ github.token }}
   working-directory:
-    description: Directory with the project to check.
+    description: |
+      Directory with the project to check. Renovate is run from the git root
+      (so Renovate config from the repository root is respected) and scan is
+      limited to this directory.
     required: false
     default: "."
   stacks:
@@ -118,7 +121,7 @@ runs:
     - name: Look up updates with Renovate
       if: steps.detect.outputs.stacks != ''
       shell: bash
-      working-directory: ${{ inputs.working-directory }}
+      working-directory: ${{ steps.detect.outputs.renovate-root }}
       env:
         RENOVATE_VERSION: ${{ inputs.renovate-version }}
         RENOVATE_PLATFORM: local

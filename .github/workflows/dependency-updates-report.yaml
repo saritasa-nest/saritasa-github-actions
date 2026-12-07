@@ -142,7 +142,7 @@ jobs:
             exit 0
           fi
           curl --silent --show-error --fail-with-body \
-            --retry 3 --retry-all-errors --max-time 60 \
+            --retry 3 --retry-connrefused --max-time 60 \
             -X POST "${REPORT_URL}" \
             -H "X-API-KEY: ${REPORT_API_KEY}" \
             -H "Content-Type: application/json" \
