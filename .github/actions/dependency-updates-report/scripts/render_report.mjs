@@ -236,7 +236,7 @@ export function render(report, stacks, title) {
   out.push(
     outdated
       ? `Libraries with updates: **${outdated}**`
-      : "All libraries are up to date.",
+      : "No available updates found.",
     "",
   );
   if (byStack.length) out.push("### Summary", "", renderSummary(byStack), "");
