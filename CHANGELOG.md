@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10
+
+[v7.2]
+
+- [associated PR](https://github.com/saritasa-nest/saritasa-github-actions/pull/58)
+- Skip PR comment lookup steps in the `security-audit` action on non-PR events to avoid `Not Found` errors in annotations
+
 ## 2026-09-15
 
 [v6.4]
