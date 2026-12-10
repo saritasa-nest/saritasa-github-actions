@@ -179,7 +179,7 @@ runs:
     - name: Find PR comment with secret-check results
       uses: peter-evans/find-comment@v3
       continue-on-error: true
-      if: always() && inputs.enable-pr-comment == 'true'
+      if: always() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true'
       id: find-secrets-comment
       with:
         issue-number: ${{github.event.number}}
@@ -200,7 +200,7 @@ runs:
     - name: Find PR comment with vulnerabilities-check results
       uses: peter-evans/find-comment@v3
       continue-on-error: true
-      if: always() && inputs.enable-pr-comment == 'true'
+      if: always() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true'
       id: find-vulnerabilities-comment
       with:
         issue-number: ${{github.event.number}}
