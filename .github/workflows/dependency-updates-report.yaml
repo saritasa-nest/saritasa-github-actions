@@ -1,0 +1,153 @@
+---
+name: dependency-updates-report
+
+# Generates dependency updates report for the caller repository
+#
+# The workflow detects project stacks, looks up available dependency updates
+# using Renovate in dry-run mode (nothing is committed and no PRs are created)
+# and adds markdown report to the job summary and workflow outputs. Raw
+# Renovate JSON report is uploaded as a workflow artifact
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: Runner used to run the workflow
+        type: string
+        required: false
+        default: saritasa-rocks-eks
+      stacks:
+        description: |
+          `auto` to detect stacks or comma-separated list of stacks to check.
+          Supported: python, node (including frontend projects), dotnet, php,
+          go
+        type: string
+        required: false
+        default: auto
+      working_directory:
+        description: Directory with the project to check, relative to repository root
+        type: string
+        required: false
+        default: "."
+      renovate_version:
+        description: Renovate npm package version
+        type: string
+        required: false
+        default: "44.258.3"
+      title:
+        description: Report title
+        type: string
+        required: false
+        default: Dependency updates
+      upload_artifact:
+        description: Upload raw Renovate JSON report as a workflow artifact
+        type: boolean
+        required: false
+        default: true
+      artifact_name:
+        description: Name of the uploaded artifact
+        type: string
+        required: false
+        default: dependency-updates-report
+      artifact_retention_days:
+        description: Number of days to keep the artifact, repository default is used if empty
+        type: string
+        required: false
+        default: ""
+      report_url:
+        description: |
+          Endpoint the raw Renovate JSON report is sent to (POST), used only
+          when `report_api_key` secret is set. `workflow_run_id` query param
+          with the caller workflow run ID is added to the URL
+        type: string
+        required: false
+        default: https://api.tessa.saritasa.rocks/api/v1/ai/dependency-reports/process/
+    secrets:
+      lookup_token:
+        description: |
+          Token used by Renovate for github.com lookups, `GITHUB_TOKEN` is used
+          by default. Needed when dependencies come from private repositories
+          not available for the caller repository `GITHUB_TOKEN`
+        required: false
+      report_api_key:
+        description: |
+          API key sent in `X-API-KEY` header to `report_url`. Report is not
+          sent if empty
+        required: false
+    outputs:
+      stacks:
+        description: Comma-separated list of checked stacks
+        value: ${{ jobs.dependency-updates-report.outputs.stacks }}
+      updates_count:
+        description: Number of libraries that have available updates
+        value: ${{ jobs.dependency-updates-report.outputs.updates_count }}
+      report:
+        description: Markdown report
+        value: ${{ jobs.dependency-updates-report.outputs.report }}
+      artifact_id:
+        description: ID of the uploaded artifact with raw Renovate JSON report
+        value: ${{ jobs.dependency-updates-report.outputs.artifact_id }}
+      artifact_url:
+        description: URL of the uploaded artifact with raw Renovate JSON report
+        value: ${{ jobs.dependency-updates-report.outputs.artifact_url }}
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-updates-report:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    outputs:
+      stacks: ${{ steps.report.outputs.stacks }}
+      updates_count: ${{ steps.report.outputs.updates-count }}
+      report: ${{ steps.report.outputs.report }}
+      artifact_id: ${{ steps.report.outputs.artifact-id }}
+      artifact_url: ${{ steps.report.outputs.artifact-url }}
+    steps:
+      # Caller repository is checked out into a separate directory, so the
+      # action sources are not scanned as part of the project
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: repo
+      - name: Checkout dependency-updates-report action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: .github/actions/dependency-updates-report
+          path: saritasa-github-actions
+      - name: Generate dependency updates report
+        id: report
+        uses: ./saritasa-github-actions/.github/actions/dependency-updates-report
+        with:
+          github-token: ${{ secrets.lookup_token || github.token }}
+          working-directory: repo/${{ inputs.working_directory }}
+          stacks: ${{ inputs.stacks }}
+          renovate-version: ${{ inputs.renovate_version }}
+          title: ${{ inputs.title }}
+          upload-artifact: ${{ inputs.upload_artifact }}
+          artifact-name: ${{ inputs.artifact_name }}
+          artifact-retention-days: ${{ inputs.artifact_retention_days }}
+      - name: Send dependency updates report
+        if: steps.report.outputs.stacks != ''
+        shell: bash
+        env:
+          REPORT_URL: ${{ inputs.report_url }}
+          REPORT_API_KEY: ${{ secrets.report_api_key }}
+          REPORT_JSON: ${{ steps.report.outputs.report-json }}
+        run: |
+          if [ -z "${REPORT_API_KEY}" ]; then
+            echo "report_api_key is not set, skipping"
+            exit 0
+          fi
+          # Run ID of the caller workflow, used by the endpoint to match the
+          # report with the request that triggered the run
+          [[ "${REPORT_URL}" == *\?* ]] && sep="&" || sep="?"
+          curl --silent --show-error --fail-with-body \
+            --retry 3 --retry-connrefused --max-time 60 \
+            -X POST "${REPORT_URL}${sep}workflow_run_id=${GITHUB_RUN_ID}" \
+            -H "X-API-KEY: ${REPORT_API_KEY}" \
+            -H "Content-Type: application/json" \
+            --data-binary "@${REPORT_JSON}"
