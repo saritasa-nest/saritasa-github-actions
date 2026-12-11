@@ -57,7 +57,8 @@ on:
       report_url:
         description: |
           Endpoint the raw Renovate JSON report is sent to (POST), used only
-          when `report_api_key` secret is set
+          when `report_api_key` secret is set. `workflow_run_id` query param
+          with the caller workflow run ID is added to the URL
         type: string
         required: false
         default: https://api.tessa.saritasa.rocks/api/v1/ai/dependency-reports/process/
@@ -141,9 +142,12 @@ jobs:
             echo "report_api_key is not set, skipping"
             exit 0
           fi
+          # Run ID of the caller workflow, used by the endpoint to match the
+          # report with the request that triggered the run
+          [[ "${REPORT_URL}" == *\?* ]] && sep="&" || sep="?"
           curl --silent --show-error --fail-with-body \
             --retry 3 --retry-connrefused --max-time 60 \
-            -X POST "${REPORT_URL}" \
+            -X POST "${REPORT_URL}${sep}workflow_run_id=${GITHUB_RUN_ID}" \
             -H "X-API-KEY: ${REPORT_API_KEY}" \
             -H "Content-Type: application/json" \
             --data-binary "@${REPORT_JSON}"
