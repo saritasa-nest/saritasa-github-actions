@@ -2,6 +2,11 @@
 
 ## 2026-12-10
 
+[v7.3]
+
+- [associated PR](https://github.com/saritasa-nest/saritasa-github-actions/pull/59)
+- Skip PR comment, Slack notification and results steps in the `security-audit` action when the run is cancelled (`always()` replaced with `!cancelled()`), so a run cancelled by `concurrency` does not publish results of an interrupted scan
+
 [v7.2]
 
 - [associated PR](https://github.com/saritasa-nest/saritasa-github-actions/pull/58)

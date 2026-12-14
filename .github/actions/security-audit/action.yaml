@@ -95,7 +95,7 @@ runs:
     - name: Add trivy failure check results to data file
       shell: bash
       working-directory: ${{github.action_path}}
-      if: always() && steps.trivy-check.conclusion == 'failure'
+      if: ${{ !cancelled() && steps.trivy-check.conclusion == 'failure' }}
       run: |
         uv run scripts/sarif-to-json.py trivy-results.sarif trivy-output.json trivy
         # Add the contents of the trivy-output.json file to data.json, from which
@@ -122,7 +122,7 @@ runs:
     - name: Add vulnerability failure check results to data file
       shell: bash
       working-directory: ${{github.action_path}}
-      if: always() && steps.vulnerability-check.conclusion == 'failure'
+      if: ${{ !cancelled() && steps.vulnerability-check.conclusion == 'failure' }}
       run: |
         uv run scripts/sarif-to-json.py vulnerability-results.sarif vulnerability-output.json trivy
         # Add the contents of the vulnerability-output.json file to data.json, from which
@@ -134,7 +134,7 @@ runs:
 
     - name: Run gitleaks check
       uses: gitleaks/gitleaks-action@v2
-      if: always() && inputs.enable-gitleaks-check == 'true'
+      if: ${{ !cancelled() && inputs.enable-gitleaks-check == 'true' }}
       id: gitleaks-check
       env:
         GITHUB_TOKEN: ${{inputs.github-token}}
@@ -145,7 +145,7 @@ runs:
     - name: Add gitleaks check results to data file
       shell: bash
       working-directory: ${{github.action_path}}
-      if: always() && inputs.enable-gitleaks-check == 'true'
+      if: ${{ !cancelled() && inputs.enable-gitleaks-check == 'true' }}
       run: |
         uv run scripts/sarif-to-json.py ${{github.workspace}}/results.sarif gitleaks-output.json gitleaks
         # Add the contents of the gitleaks-output.json file to data.json, from which
@@ -158,7 +158,7 @@ runs:
     - name: Prepare PR comment file
       shell: bash
       working-directory: ${{github.action_path}}
-      if: always()
+      if: ${{ !cancelled() }}
       run: |
         TEMPLATES=()
         if [[ "${{inputs.enable-vulnerability-checks}}" == "true" ]]; then
@@ -179,7 +179,7 @@ runs:
     - name: Find PR comment with secret-check results
       uses: peter-evans/find-comment@v3
       continue-on-error: true
-      if: always() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true'
+      if: ${{ !cancelled() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true' }}
       id: find-secrets-comment
       with:
         issue-number: ${{github.event.number}}
@@ -187,7 +187,7 @@ runs:
         body-includes: Summary of the secrets check
 
     - name: Upload secrets-checks results as a PR comment
-      if: always() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true' && (inputs.enable-gitleaks-check == 'true' || inputs.enable-trivy-check == 'true')
+      if: ${{ !cancelled() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true' && (inputs.enable-gitleaks-check == 'true' || inputs.enable-trivy-check == 'true') }}
       uses: peter-evans/create-or-update-comment@v4
       with:
         issue-number: ${{github.event.number}}
@@ -200,7 +200,7 @@ runs:
     - name: Find PR comment with vulnerabilities-check results
       uses: peter-evans/find-comment@v3
       continue-on-error: true
-      if: always() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true'
+      if: ${{ !cancelled() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true' }}
       id: find-vulnerabilities-comment
       with:
         issue-number: ${{github.event.number}}
@@ -208,7 +208,7 @@ runs:
         body-includes: Summary of the vulnerabilities check
 
     - name: Upload vulnerabilities-checks results as a PR comment
-      if: always() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true' && inputs.enable-vulnerability-checks == 'true'
+      if: ${{ !cancelled() && github.event_name == 'pull_request' && inputs.enable-pr-comment == 'true' && inputs.enable-vulnerability-checks == 'true' }}
       uses: peter-evans/create-or-update-comment@v4
       with:
         issue-number: ${{github.event.number}}
@@ -224,7 +224,7 @@ runs:
     - name: Prepare and send message to Slack
       shell: bash
       working-directory: ${{github.action_path}}
-      if: always() && (inputs.enable-gitleaks-check == 'true' || inputs.enable-trivy-check == 'true')
+      if: ${{ !cancelled() && (inputs.enable-gitleaks-check == 'true' || inputs.enable-trivy-check == 'true') }}
       run: |
         uv run scripts/generate-message.py \
                templates/slack-message-template.j2 \
