@@ -57,7 +57,7 @@ on:
       report_url:
         description: |
           Endpoint the raw Renovate JSON report is sent to (POST), used only
-          when `report_api_key` secret is set. `workflow_run_id` query param
+          when `report_api_key` secret is set. `run_id` query param
           with the caller workflow run ID is added to the URL
         type: string
         required: false
@@ -147,7 +147,7 @@ jobs:
           [[ "${REPORT_URL}" == *\?* ]] && sep="&" || sep="?"
           curl --silent --show-error --fail-with-body \
             --retry 3 --retry-connrefused --max-time 60 \
-            -X POST "${REPORT_URL}${sep}workflow_run_id=${GITHUB_RUN_ID}" \
+            -X POST "${REPORT_URL}${sep}run_id=${GITHUB_RUN_ID}" \
             -H "X-API-KEY: ${REPORT_API_KEY}" \
             -H "Content-Type: application/json" \
             --data-binary "@${REPORT_JSON}"
