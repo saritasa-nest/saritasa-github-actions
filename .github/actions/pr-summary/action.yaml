@@ -24,7 +24,7 @@ inputs:
   openai-model:
     description: openai model to use for PR summary generation
     required: false
-    default: gpt-5
+    default: gpt-6.2-sol
   openai-prompt:
     description: The prompt template to use for OpenAI
     required: false

@@ -56,7 +56,7 @@ class AgentConfig:
     Attributes:
         github_client (Github): Authenticated GitHub client instance.
         jira_url (str): Base URL of the JIRA instance.
-        model (str): Model name to use for analysis (e.g. "gpt-5").
+        model (str): Model name to use for analysis (e.g. "gpt-6.2-sol").
         openai_prompt (str): Prompt template passed to the model.
         pr_number (int): Pull request number to process.
         repo_path (str): Local repository path used by MCP server.
@@ -230,7 +230,7 @@ def main():
     )
     parser.add_argument(
         '--model',
-        default='gpt-5',
+        default='gpt-6.2-sol',
         help='OpenAI model to use'
     )
     parser.add_argument(
