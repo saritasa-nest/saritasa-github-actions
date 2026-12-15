@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14
+
+[v7.4]
+
+- [associated PR](https://github.com/saritasa-nest/saritasa-github-actions/pull/60)
+- Update gpt version in `pr-summary` action
+
 ## 2026-12-10
 
 [v7.2]
