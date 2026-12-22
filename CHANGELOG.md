@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22
+
+[v7.5]
+
+- [associated PR](https://github.com/saritasa-nest/saritasa-github-actions/pull/61)
+- Update WordPress deploy and rollback workflows to use Node.js 24 versions of `actions/checkout`, `actions/setup-python` and `webfactory/ssh-agent`
+
 ## 2026-12-14
 
 [v7.4]
