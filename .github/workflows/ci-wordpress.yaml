@@ -70,10 +70,10 @@ jobs:
 
     steps:
       # Preparing workspace: install python, ansible and ansistrano-role
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
 
       - name: Set up Python
-        uses: actions/setup-python@v4.7.0
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6
         with:
           python-version: ${{ inputs.PYTHON_VERSION }}
 
@@ -88,7 +88,7 @@ jobs:
 
       # Adding private-key to ssh-agent
       - name: Set up ssh-agent
-        uses: webfactory/ssh-agent@v0.5.2
+        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555  # v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
